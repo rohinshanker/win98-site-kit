@@ -69,12 +69,16 @@ html.is-custom-cursor-ready :where(.panel-divider) {
   cursor: var(--cursor-resize-ew);
 }
 
-html.is-custom-cursor-ready :where(.app-window.is-resize-hover, .app-window.is-resize-hover *, .app-window.is-manual-resizing, .app-window.is-manual-resizing *, body.is-resizing-window, body.is-resizing-window *) {
+html.is-custom-cursor-ready :where(.window-resize-handle, .app-window.is-manual-resizing, .app-window.is-manual-resizing *, body.is-resizing-window, body.is-resizing-window *) {
   cursor: var(--cursor-resize-nwse) !important;
 }
 
 html.is-custom-cursor-ready :where(button:disabled, [aria-disabled="true"], input:disabled, select:disabled, textarea:disabled) {
   cursor: var(--cursor-unavailable);
+}
+
+html.is-custom-cursor-ready :where(body.is-resizing-panel, body.is-resizing-panel *) {
+  cursor: var(--cursor-resize-ew) !important;
 }
 
 /* Working cursor while kit/cursor.js observeLoading predicates are true. */

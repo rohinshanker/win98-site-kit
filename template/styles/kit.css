@@ -359,8 +359,27 @@ body {
   pointer-events: none;
 }
 
-.app-window.is-resize-hover,
-.app-window.is-resize-hover *,
+.window-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  z-index: 1;
+  touch-action: none;
+  cursor: nwse-resize;
+}
+
+.app-window.is-window-dragging {
+  will-change: translate;
+}
+
+body.is-resizing-panel,
+body.is-resizing-panel * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
 .app-window.is-manual-resizing,
 .app-window.is-manual-resizing * {
   cursor: nwse-resize !important;
@@ -667,6 +686,13 @@ body.is-resizing-window * {
 .app-window.is-window-short .selector-panel {
   flex-basis: clamp(96px, 30%, 150px);
   min-height: 84px;
+}
+
+/* Only a horizontal split should use a dragged width as its flex basis. */
+@media (min-width: 641px) {
+  .app-window:not(.is-window-narrow) .selector-panel.is-resized {
+    flex-basis: auto;
+  }
 }
 
 /* Action rows (links and buttons under a heading). */

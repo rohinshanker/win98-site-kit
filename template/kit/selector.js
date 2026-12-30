@@ -7,6 +7,7 @@
 //     { id: "one", title: "First", description: "Spring 2026", icon: "assets/…ico", html: "<p>…</p>" },
 //   ])
 
+import { canStartGesture, gestureAxis, startGesture } from "./gesture.js";
 import { escapeHtml, clamp } from "./util.js";
 import { selectWindowTab } from "./windows.js";
 
@@ -61,28 +62,29 @@ export const mountSelectorWindow = (win, { onTabChange } = {}) => {
   });
   if (divider && selectorPanel && body) {
     divider.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 && event.pointerType !== "touch") return;
+      if (!canStartGesture(event)) return;
       event.preventDefault();
       const bodyRect = body.getBoundingClientRect();
-      const startX = event.clientX;
       const startWidth = selectorPanel.getBoundingClientRect().width;
-      const minWidth = 160;
-      const maxWidth = clamp(bodyRect.width - 220, minWidth, 420);
-      divider.setPointerCapture(event.pointerId);
-      const move = (moveEvent) => {
-        const width = clamp(startWidth + moveEvent.clientX - startX, minWidth, maxWidth);
-        selectorPanel.style.width = `${width}px`;
-        selectorPanel.style.flexBasis = `${width}px`;
-      };
-      const up = (upEvent) => {
-        if (divider.hasPointerCapture(upEvent.pointerId)) divider.releasePointerCapture(upEvent.pointerId);
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", up);
-      };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
+      const maxWidth = clamp(Math.min(bodyRect.width * 0.52, bodyRect.width - 220), 160, 420);
+      // Short windows can start below 160px. Never jump on the first pixel.
+      const resizeWidth = gestureAxis(startWidth, event.clientX, Math.min(startWidth, 160), Math.max(startWidth, maxWidth));
+      let width = startWidth;
+      win.classList.add("is-panel-resizing");
+      document.body.classList.add("is-resizing-panel");
+      startGesture(win, divider, event, {
+        move(pointer) {
+          width = resizeWidth(pointer.clientX);
+        },
+        render() {
+          selectorPanel.style.width = `${width}px`;
+          selectorPanel.classList.toggle("is-resized", true);
+        },
+        finish() {
+          win.classList.remove("is-panel-resizing");
+          document.body.classList.remove("is-resizing-panel");
+        },
+      });
     });
   }
   return Object.freeze({

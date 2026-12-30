@@ -2,6 +2,7 @@
 // closes, stacks, drags, resizes and clamps them, and routes keyboard and
 // lifecycle events to the owning app. Everything is keyed by window id.
 
+import { canStartGesture, cancelWindowGesture, gestureAxis, startGesture } from "./gesture.js";
 import { clamp, isPageActive, prefersReducedMotion } from "./util.js";
 import { fitImagesIntoFrames, loadDeferredMedia, pauseMedia, playMedia, stopMedia } from "./media.js";
 
@@ -100,41 +101,25 @@ const taskbarClearance = () => {
   return Math.max(0, window.innerHeight - rect.top);
 };
 
-const titleBarGeometry = (win, windowRect = null) => {
-  const titleBar = win?.querySelector(".title-bar");
-  if (!win || !titleBar) return null;
-  const rect = windowRect || win.getBoundingClientRect();
-  const titleRect = titleBar.getBoundingClientRect();
+// Cache these limits for the gesture. A viewport resize ends the gesture.
+const titleBarBounds = (win, rect = win.getBoundingClientRect()) => {
+  // An app can detach the captured bar before pointer cleanup runs.
+  const title = win.querySelector(".title-bar")?.getBoundingClientRect() ?? rect;
+  const travel = window.innerWidth - rect.width;
+  const minTop = rect.top - title.top;
   return {
-    height: titleRect.height,
-    offsetY: titleRect.top - rect.top,
-    windowWidth: rect.width,
+    minLeft: Math.min(0, travel),
+    maxLeft: Math.max(0, travel),
+    minTop,
+    maxTop: minTop + Math.max(0, window.innerHeight - taskbarClearance() - title.height),
   };
 };
 
-/**
- * Keeps the window horizontally inside the viewport and its title bar
- * vertically reachable above the taskbar (the body may hang below).
- */
-const clampTitleBarPosition = (win, left, top, geometry = titleBarGeometry(win)) => {
-  if (!geometry) return { left, top };
-  const { height, offsetY, windowWidth } = geometry;
-  const viewportRight = window.innerWidth;
-  const viewportBottom = window.innerHeight - taskbarClearance();
-  const maxLeft = windowWidth > viewportRight ? 0 : viewportRight - windowWidth;
-  const minLeft = windowWidth > viewportRight ? viewportRight - windowWidth : 0;
-  const maxTop = Math.max(-offsetY, viewportBottom - height - offsetY);
-  return {
-    left: Math.round(clamp(left, minLeft, maxLeft)),
-    top: Math.round(clamp(top, -offsetY, maxTop)),
-  };
-};
-
-const setClampedPosition = (win, left, top, geometry) => {
-  const position = clampTitleBarPosition(win, left, top, geometry);
-  win.style.left = `${position.left}px`;
-  win.style.top = `${position.top}px`;
-  return position;
+/** Keep the window inside the viewport horizontally and its title above the taskbar. */
+const setClampedPosition = (win, left, top) => {
+  const { minLeft, maxLeft, minTop, maxTop } = titleBarBounds(win);
+  win.style.left = `${Math.round(clamp(left, minLeft, maxLeft))}px`;
+  win.style.top = `${Math.round(clamp(top, minTop, maxTop))}px`;
 };
 
 /** Moves a window so it is entirely visible (used after content grows). */
@@ -142,9 +127,10 @@ export const clampIntoViewport = (win, { padding = 12 } = {}) => {
   if (!win) return null;
   const rect = win.getBoundingClientRect();
   const availableWidth = Math.max(1, window.innerWidth - padding * 2);
-  const availableHeight = Math.max(1, window.innerHeight - taskbarClearance() - padding * 2);
+  const bottom = window.innerHeight - taskbarClearance();
+  const availableHeight = Math.max(1, bottom - padding * 2);
   const maxLeft = Math.max(padding, window.innerWidth - rect.width - padding);
-  const maxTop = Math.max(padding, window.innerHeight - taskbarClearance() - rect.height - padding);
+  const maxTop = Math.max(padding, bottom - rect.height - padding);
   const left = rect.width > availableWidth ? padding : Math.round(clamp(rect.left, padding, maxLeft));
   const top = rect.height > availableHeight ? padding : Math.round(clamp(rect.top, padding, maxTop));
   win.classList.remove("app-window--center");
@@ -302,6 +288,7 @@ export const closeWindow = (id) => {
   ) {
     focusReturns.set(win, document.activeElement);
   }
+  cancelWindowGesture(win);
   win.setAttribute("aria-hidden", "true");
   pauseMedia(win);
   if (activeWindow === win) activeWindow = null;
@@ -345,6 +332,7 @@ const restoreSize = (win) => {
 /** Maximize: fill the viewport above the taskbar; a second click restores. */
 export const toggleMaximize = (win) => {
   if (!win) return;
+  cancelWindowGesture(win);
   if (expandedState.has(win)) {
     restoreSize(win);
     return;
@@ -369,73 +357,50 @@ export const toggleMaximize = (win) => {
   records.get(win.dataset.appWindow)?.hooks.onResize?.(win);
 };
 
-const isResizeCorner = (win, event) => {
-  const rect = win.getBoundingClientRect();
-  const hitSize = 24;
-  return (
-    event.clientX >= rect.right - hitSize &&
-    event.clientX <= rect.right &&
-    event.clientY >= rect.bottom - hitSize &&
-    event.clientY <= rect.bottom
-  );
-};
-
 const initCornerResize = (win, hooks) => {
   win.classList.add("is-corner-resizable");
-  win.addEventListener("pointermove", (event) => {
-    if (win.classList.contains("is-manual-resizing")) return;
-    win.classList.toggle("is-resize-hover", isResizeCorner(win, event));
-  });
-  win.addEventListener("pointerleave", () => {
-    if (!win.classList.contains("is-manual-resizing")) win.classList.remove("is-resize-hover");
-  });
-  win.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (!isResizeCorner(win, event)) return;
-      if (event.button !== 0 && event.pointerType !== "touch") return;
-      event.preventDefault();
-      event.stopPropagation();
-      bringToFront(win);
-      expandedState.delete(win);
-      win.classList.remove("is-window-expanded");
-      const rect = win.getBoundingClientRect();
-      const startX = event.clientX;
-      const startY = event.clientY;
-      const minWidth = clamp(window.innerWidth - 24, 240, 280);
-      const minHeight = clamp(window.innerHeight - 96, 180, 220);
-      const maxWidth = Math.max(minWidth, window.innerWidth - rect.left - 12);
-      const maxHeight = Math.max(minHeight, window.innerHeight - rect.top - taskbarClearance() - 6);
-      win.classList.remove("app-window--center");
-      win.classList.add("is-manual-resizing");
-      document.body.classList.add("is-resizing-window");
-      win.style.translate = "0 0";
-      win.style.left = `${rect.left}px`;
-      win.style.top = `${rect.top}px`;
-      win.setPointerCapture(event.pointerId);
-
-      const resize = (moveEvent) => {
-        const width = Math.round(clamp(rect.width + moveEvent.clientX - startX, minWidth, maxWidth));
-        const height = Math.round(clamp(rect.height + moveEvent.clientY - startY, minHeight, maxHeight));
+  const handle = document.createElement("span");
+  handle.className = "window-resize-handle";
+  handle.setAttribute("aria-hidden", "true");
+  win.appendChild(handle);
+  handle.addEventListener("pointerdown", (event) => {
+    if (!canStartGesture(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    expandedState.delete(win);
+    win.classList.remove("is-window-expanded");
+    const rect = win.getBoundingClientRect();
+    const minWidth = clamp(window.innerWidth - 24, 240, 280);
+    const minHeight = clamp(window.innerHeight - 96, 180, 220);
+    const maxWidth = Math.max(minWidth, window.innerWidth - rect.left - 12);
+    const maxHeight = Math.max(minHeight, window.innerHeight - rect.top - taskbarClearance() - 6);
+    const resizeWidth = gestureAxis(rect.width, event.clientX, minWidth, maxWidth);
+    const resizeHeight = gestureAxis(rect.height, event.clientY, minHeight, maxHeight);
+    let width = rect.width;
+    let height = rect.height;
+    win.classList.remove("app-window--center");
+    win.classList.add("is-manual-resizing");
+    document.body.classList.add("is-resizing-window");
+    win.style.translate = "0 0";
+    win.style.left = `${rect.left}px`;
+    win.style.top = `${rect.top}px`;
+    startGesture(win, handle, event, {
+      move(pointer) {
+        width = Math.round(resizeWidth(pointer.clientX));
+        height = Math.round(resizeHeight(pointer.clientY));
+      },
+      render() {
         win.style.width = `${width}px`;
         win.style.height = `${height}px`;
         setResponsiveState(win, width, height);
         hooks.onResize?.(win);
-      };
-      const finish = (upEvent) => {
-        if (win.hasPointerCapture(upEvent.pointerId)) win.releasePointerCapture(upEvent.pointerId);
-        win.classList.remove("is-manual-resizing", "is-resize-hover");
+      },
+      finish() {
+        win.classList.remove("is-manual-resizing");
         document.body.classList.remove("is-resizing-window");
-        win.removeEventListener("pointermove", resize);
-        win.removeEventListener("pointerup", finish);
-        win.removeEventListener("pointercancel", finish);
-      };
-      win.addEventListener("pointermove", resize);
-      win.addEventListener("pointerup", finish);
-      win.addEventListener("pointercancel", finish);
-    },
-    { capture: true }
-  );
+      },
+    });
+  });
   setResponsiveState(win);
 };
 
@@ -444,40 +409,39 @@ const initDrag = (win, hooks) => {
   const titleBar = win.querySelector(".title-bar");
   if (!titleBar || win.hasAttribute("data-no-drag")) return;
   titleBar.addEventListener("pointerdown", (event) => {
-    if (event.target.closest(".title-bar-controls")) return;
-    if (event.button !== 0 && event.pointerType !== "touch") return;
+    if (!canStartGesture(event) || event.target.closest(".title-bar-controls")) return;
+    event.preventDefault();
     for (const animation of win.getAnimations()) {
       if (animation.animationName === "retro-window-open") animation.finish();
     }
     const rect = win.getBoundingClientRect();
-    const offsetX = event.clientX - rect.left;
-    const offsetY = event.clientY - rect.top;
-    const geometry = titleBarGeometry(win, rect);
-    if (win.classList.contains("app-window--center")) {
-      win.style.left = `${rect.left}px`;
-      win.style.top = `${rect.top}px`;
-    }
+    const { minLeft, maxLeft, minTop, maxTop } = titleBarBounds(win, rect);
+    const moveLeft = gestureAxis(rect.left, event.clientX, minLeft, maxLeft);
+    const moveTop = gestureAxis(rect.top, event.clientY, minTop, maxTop);
+    let left = rect.left;
+    let top = rect.top;
+    win.style.left = `${left}px`;
+    win.style.top = `${top}px`;
     win.classList.remove("app-window--center");
     win.style.translate = "0 0";
-    titleBar.setPointerCapture(event.pointerId);
+    win.classList.add("is-window-dragging");
     document.body.classList.add("is-dragging-window");
-
-    const move = (moveEvent) => {
-      setClampedPosition(win, moveEvent.clientX - offsetX, moveEvent.clientY - offsetY, geometry);
-    };
-    const up = (upEvent) => {
-      if (titleBar.hasPointerCapture(upEvent.pointerId)) titleBar.releasePointerCapture(upEvent.pointerId);
-      titleBar.removeEventListener("pointermove", move);
-      titleBar.removeEventListener("pointerup", up);
-      titleBar.removeEventListener("pointercancel", up);
-      document.body.classList.remove("is-dragging-window");
-      const finalRect = win.getBoundingClientRect();
-      setClampedPosition(win, finalRect.left, finalRect.top);
-      hooks.onDragEnd?.(win);
-    };
-    titleBar.addEventListener("pointermove", move);
-    titleBar.addEventListener("pointerup", up);
-    titleBar.addEventListener("pointercancel", up);
+    startGesture(win, titleBar, event, {
+      move(pointer) {
+        left = moveLeft(pointer.clientX);
+        top = moveTop(pointer.clientY);
+      },
+      render() {
+        win.style.translate = `${Math.round(left) - rect.left}px ${Math.round(top) - rect.top}px`;
+      },
+      finish() {
+        setClampedPosition(win, left, top);
+        win.style.translate = "0 0";
+        win.classList.remove("is-window-dragging");
+        document.body.classList.remove("is-dragging-window");
+        hooks.onDragEnd?.(win);
+      },
+    });
   });
 };
 
@@ -574,7 +538,7 @@ export const createWindow = (definition, context = {}) => {
  */
 const keepWindowAboveTaskbar = (win) => {
   if (!isWindowVisible(win)) return;
-  if (win.classList.contains("is-manual-resizing") || document.body.classList.contains("is-dragging-window")) return;
+  if (win.classList.contains("is-manual-resizing") || win.classList.contains("is-panel-resizing") || document.body.classList.contains("is-dragging-window")) return;
   if (win.hasAttribute("data-no-drag")) return;
   const rect = win.getBoundingClientRect();
   const viewportBottom = window.innerHeight - taskbarClearance();
@@ -599,6 +563,7 @@ export const destroyWindow = (id) => {
   const record = records.get(id);
   if (!record) return;
   const win = record.element;
+  cancelWindowGesture(win);
   if (activeWindow === win) activeWindow = null;
   if (suspendedActiveWindow === win) suspendedActiveWindow = null;
   records.delete(id);

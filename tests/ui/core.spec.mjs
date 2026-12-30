@@ -45,6 +45,8 @@ test("windows stack, drag, clamp and resize", async ({ page }) => {
   expect(Number(await projects.evaluate((el) => el.style.zIndex))).toBeGreaterThan(
     Number(await about.evaluate((el) => el.style.zIndex))
   );
+  // A random opening position can cover About's title bar before the stacking check.
+  await projects.evaluate((win) => { win.style.top = "160px"; });
   await about.locator(".title-bar").click();
   expect(Number(await about.evaluate((el) => el.style.zIndex))).toBeGreaterThan(
     Number(await projects.evaluate((el) => el.style.zIndex))
