@@ -5,6 +5,7 @@
   "description": "A desktop cat that sleeps on its bed icon, chases the pointer with footprints, and runs a forty-cat /nekostream along the taskbar from its context menu.",
   "version": "1.0.0",
   "files": [
+    "apps/neko/gait.js",
     "apps/neko/index.js",
     "apps/neko/motion.js",
     "apps/neko/neko.css",

@@ -2,7 +2,7 @@
 
 - Purpose: Repeatable checks that keep the template, registry, CLI and showcase consistent and rendered correctly.
 - Scope: Authored JavaScript, package manifests, generated `showcase/`, Playwright UI checks, release steps.
-- Last verified: 2026-10-18
+- Last verified: 2026-12-29
 
 ## Commands
 
@@ -25,6 +25,9 @@ UI_TEST_PORT=4391 npm run test:ui   # second checkout or worktree
 | `tests/cli.test.mjs` | init, add (local and remote registry), remove, sync, list, serve |
 | `scripts/build-showcase.mjs --check` | `showcase/` equals a fresh build of template + registry + `showcase-src/` |
 | `tests/ui/core.spec.mjs` | boot without console errors at 375×812, 768×1024, 1280×800, 1440×900; every template window reachable; drag clamping, resize, maximize; selector tabs and carousels; calendar; Display Properties persistence; deep links; Start button; surfaced boot errors |
+| `tests/gesture.test.mjs` and `tests/ui/window-motion.spec.mjs` | One primary pointer, one render per frame, immediate reversal at limits, final position on release, cleanup on cancellation and close, and stacked panel sizing |
+| `tests/ui/tooltip-motion.mjs` | Solitaire, Sudoku and Clash Royale hints stay inside the viewport after text reflows, with no tooltip geometry reads on pointer moves |
+| `tests/packages/neko-gait.test.mjs` and `tests/ui/sudoku.spec.mjs` | Neko waits between steps and skips missed paints. Fish move by transform, track tank width and stop under reduced motion. |
 | `tests/ui/<package>.spec.mjs` | each registry package opens at the four viewports and survives one real interaction |
 
 ## Rendered review

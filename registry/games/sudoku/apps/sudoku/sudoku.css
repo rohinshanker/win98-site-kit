@@ -90,6 +90,7 @@
 }
 
 .sudoku-aquarium-layer {
+  container-type: inline-size;
   display: none;
   inset: 0;
   overflow: hidden;
@@ -254,20 +255,20 @@
   --fish-opacity: 0.48;
   --fish-blur: 0.3px;
   --fish-saturate: 1.1;
-  --fish-start-left: -18%;
-  --fish-end-left: 118%;
+  --fish-start-x: -18cqw;
+  --fish-end-x: 118cqw;
   --fish-dir: 1;
   --fish-bob: 0px;
   animation: sudoku-fish-swim var(--fish-duration, 16s) linear var(--fish-delay, 0ms) forwards;
   filter: blur(var(--fish-blur)) saturate(var(--fish-saturate));
   height: calc(var(--fish-size) * 0.54);
-  left: var(--fish-start-left);
+  left: 0;
   opacity: 0;
   position: absolute;
   top: var(--fish-top, 50%);
-  transform: translateY(-50%) scaleX(var(--fish-dir));
+  transform: translate(var(--fish-start-x), -50%) scaleX(var(--fish-dir));
   width: var(--fish-size);
-  will-change: left, opacity, transform;
+  will-change: opacity, transform;
 }
 
 .sudoku-fish::before {
@@ -381,9 +382,9 @@
 
 @keyframes sudoku-fish-swim {
   0% {
-    left: var(--fish-start-left);
     opacity: 0;
-    transform: translateY(calc(-50% + var(--fish-bob))) scaleX(var(--fish-dir)) scale(0.96);
+    transform: translate(var(--fish-start-x), calc(-50% + var(--fish-bob))) scaleX(var(--fish-dir))
+      scale(0.96);
   }
 
   10%,
@@ -392,13 +393,17 @@
   }
 
   52% {
-    transform: translateY(calc(-50% - var(--fish-bob))) scaleX(var(--fish-dir)) scale(1.02);
+    transform: translate(
+        calc(var(--fish-start-x) * 0.48 + var(--fish-end-x) * 0.52),
+        calc(-50% - var(--fish-bob))
+      )
+      scaleX(var(--fish-dir)) scale(1.02);
   }
 
   100% {
-    left: var(--fish-end-left);
     opacity: 0;
-    transform: translateY(calc(-50% + var(--fish-bob))) scaleX(var(--fish-dir)) scale(0.98);
+    transform: translate(var(--fish-end-x), calc(-50% + var(--fish-bob))) scaleX(var(--fish-dir))
+      scale(0.98);
   }
 }
 
@@ -1192,8 +1197,25 @@
   padding: 2px 5px;
   pointer-events: none;
   position: fixed;
-  white-space: nowrap;
+  left: 0;
+  top: 0;
+  /* Transform percentages use the hint's own size, even after text reflows. */
+  transform: translate(
+    clamp(4px, var(--hint-x), 100vw - 100% - 4px),
+    clamp(4px, var(--hint-y), var(--hint-height, 100vh) - 100% - 4px)
+  );
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 8px);
+  overflow-wrap: anywhere;
+  white-space: normal;
   z-index: 10000;
+}
+
+@supports (height: 100dvh) {
+  .sudoku-key-tooltip {
+    --hint-height: 100dvh;
+  }
 }
 
 .sudoku-key-tooltip.is-visible {

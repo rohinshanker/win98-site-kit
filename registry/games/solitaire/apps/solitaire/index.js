@@ -268,19 +268,6 @@ const createSolitaire = (win) => {
     activeTooltip = null;
   };
 
-  const positionTooltip = (tooltip, pointer) => {
-    const offset = 12;
-    const minEdge = 4;
-    tooltip.style.left = `${pointer.clientX + offset}px`;
-    tooltip.style.top = `${pointer.clientY + offset}px`;
-    if (!tooltip.classList.contains("is-visible")) return;
-    const bounds = tooltip.getBoundingClientRect();
-    const left = Math.min(pointer.clientX + offset, window.innerWidth - bounds.width - minEdge);
-    const top = Math.min(pointer.clientY + offset, window.innerHeight - bounds.height - minEdge);
-    tooltip.style.left = `${Math.max(minEdge, left)}px`;
-    tooltip.style.top = `${Math.max(minEdge, top)}px`;
-  };
-
   const attachTooltip = (columnEl, tooltip) => {
     const updatePointer = (event) => {
       const card = event.target.closest(".sol-card:not(.is-face-down)");
@@ -293,7 +280,8 @@ const createSolitaire = (win) => {
         activeTooltip = tooltip;
         tooltip.classList.add("is-visible");
       }
-      positionTooltip(tooltip, { clientX: event.clientX, clientY: event.clientY });
+      tooltip.style.setProperty("--hint-x", `${event.clientX + 12}px`);
+      tooltip.style.setProperty("--hint-y", `${event.clientY + 12}px`);
     };
     columnEl.addEventListener("pointerenter", updatePointer);
     columnEl.addEventListener("pointermove", updatePointer);

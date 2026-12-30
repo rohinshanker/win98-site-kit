@@ -322,9 +322,22 @@
   padding: 2px 5px;
   pointer-events: none;
   position: fixed;
+  left: 0;
+  top: 0;
+  /* Transform percentages use the hint's own size, even after text reflows. */
+  transform: translate(
+    clamp(4px, var(--hint-x), 100vw - 100% - 4px),
+    clamp(4px, var(--hint-y), var(--hint-height, 100vh) - 100% - 4px)
+  );
   white-space: normal;
   width: max-content;
   z-index: 10000;
+}
+
+@supports (height: 100dvh) {
+  .cr-mode-hint {
+    --hint-height: 100dvh;
+  }
 }
 
 .cr-mode-hint.is-visible {

@@ -18,6 +18,7 @@ import {
   setFocusReturn,
   showAlert,
 } from "../../kit/index.js";
+import { createGait } from "./gait.js";
 import * as motion from "./motion.js";
 
 const SPRITE_BASE = "assets/neko/sprites";
@@ -503,8 +504,6 @@ const createContextMenu = () => {
 
 let state = "sleeping";
 let cat = null;
-let animationFrameId = null;
-let lastFrameTimestamp = 0;
 let frameCount = 0;
 let sleepTimerId = null;
 let sleepFrame = 0;
@@ -718,12 +717,6 @@ const clearWakeTimer = () => {
   wakeTimerId = null;
 };
 
-const cancelAnimationFrame = () => {
-  if (!animationFrameId) return;
-  window.cancelAnimationFrame(animationFrameId);
-  animationFrameId = null;
-};
-
 const clearIdleAction = () => {
   idleAction = null;
   idleActionFrame = 0;
@@ -766,7 +759,7 @@ const startManualAction = () => {
   lastMouseMoveAt = performance.now();
   setTaskbarActionIcon("sleep");
   playIdleAction();
-  ensureAnimationFrame();
+  gait.start();
 };
 
 const scratchViewportEdge = (edge) => {
@@ -884,36 +877,16 @@ const stepTowardBed = () => {
   if (moveTowardTarget(returnX, returnY, motion.RETURN_HOME_DISTANCE)) returnToBed();
 };
 
-const animate = (timestamp) => {
-  if (!["chasing", "returning"].includes(state)) {
-    animationFrameId = null;
-    return;
-  }
-  if (!lastFrameTimestamp) lastFrameTimestamp = timestamp;
-  if (timestamp - lastFrameTimestamp >= motion.FRAME_INTERVAL_MS) {
-    lastFrameTimestamp = timestamp;
-    if (state === "returning") stepTowardBed();
-    else stepTowardMouse(timestamp);
-  }
-  if (!["chasing", "returning"].includes(state)) {
-    animationFrameId = null;
-    return;
-  }
-  animationFrameId = window.requestAnimationFrame(animate);
-};
-
-const ensureAnimationFrame = () => {
-  if (animationFrameId) return;
-  lastFrameTimestamp = 0;
-  animationFrameId = window.requestAnimationFrame(animate);
-};
+const gait = createGait((timestamp) => {
+  if (state === "returning") stepTowardBed();
+  else stepTowardMouse(timestamp);
+});
 
 const startChasing = () => {
   if (state !== "waking") return;
   state = "chasing";
   setTaskbarActionIcon("sleep");
   frameCount = 0;
-  lastFrameTimestamp = 0;
   resetFootprintSpacing();
   lastMouseMoveAt = performance.now();
   idleActionCooldownFrames = motion.IDLE_ACTION_COOLDOWN_FRAMES;
@@ -922,8 +895,7 @@ const startChasing = () => {
   edgeScratchStartedAt = 0;
   isNapping = false;
   napFrame = 0;
-  cancelAnimationFrame();
-  animationFrameId = window.requestAnimationFrame(animate);
+  gait.start();
 };
 
 const startReturnToBed = () => {
@@ -936,7 +908,7 @@ const startReturnToBed = () => {
   state = "returning";
   setTaskbarActionIcon("wake");
   resetFootprintSpacing();
-  ensureAnimationFrame();
+  gait.start();
 };
 
 const resumeChasing = () => {
@@ -945,7 +917,7 @@ const resumeChasing = () => {
   state = "chasing";
   setTaskbarActionIcon("sleep");
   lastMouseMoveAt = performance.now();
-  ensureAnimationFrame();
+  gait.start();
 };
 
 const runWakeSequence = (index = 0) => {
@@ -1003,7 +975,7 @@ function returnToBed() {
   if (state === "sleeping") return;
   state = "sleeping";
   clearWakeTimer();
-  cancelAnimationFrame();
+  gait.stop();
   clearIdleAction();
   for (const [name, handler] of pointerListeners) document.removeEventListener(name, handler);
   mouseOutsideWindow = false;

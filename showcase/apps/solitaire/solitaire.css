@@ -228,8 +228,25 @@
   padding: 2px 5px;
   pointer-events: none;
   position: fixed;
-  white-space: nowrap;
+  left: 0;
+  top: 0;
+  /* Transform percentages use the hint's own size, even after text reflows. */
+  transform: translate(
+    clamp(4px, var(--hint-x), 100vw - 100% - 4px),
+    clamp(4px, var(--hint-y), var(--hint-height, 100vh) - 100% - 4px)
+  );
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 8px);
+  overflow-wrap: anywhere;
+  white-space: normal;
   z-index: 10000;
+}
+
+@supports (height: 100dvh) {
+  .sol-tableau-tooltip {
+    --hint-height: 100dvh;
+  }
 }
 
 .sol-tableau-tooltip.is-visible {

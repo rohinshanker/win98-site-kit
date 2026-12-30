@@ -5,6 +5,7 @@
 
 import { expect, test } from "@playwright/test";
 import { VIEWPORTS, expectWindowReachable, openApp, openSite } from "./helpers.mjs";
+import { expectTooltipMotion } from "./tooltip-motion.mjs";
 
 const TABLEAU_CARDS = 28;
 
@@ -26,6 +27,7 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
     await expect(win.locator(".sol-tableau .sol-card:not(.is-face-down)")).toHaveCount(7);
     await expect(win.locator(".sol-stock .sol-card")).toHaveCount(1);
     await expect(win.locator(".sol-stock")).toHaveAttribute("aria-label", "Stock, 24 cards");
+    await expectTooltipMotion(win.locator(".sol-tableau .sol-card:not(.is-face-down)").first(), ".sol-tableau-tooltip.is-visible");
     const board = await win.locator(".sol-board").boundingBox();
     expect(board.x + board.width).toBeLessThanOrEqual(viewport.width + 1);
     site.expectClean();

@@ -6,6 +6,7 @@
 
 import { expect, test } from "@playwright/test";
 import { VIEWPORTS, expectWindowReachable, openApp, openSite } from "./helpers.mjs";
+import { expectTooltipMotion } from "./tooltip-motion.mjs";
 
 const PROXY_BASE_URL = "https://clash-royale-proxy.test";
 const PROXY_STORAGE_KEY = "win98SiteKit.clash-royale.proxyBaseUrl";
@@ -155,6 +156,8 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
     const modeBox = await battles.nth(0).locator(".cr-battle-mode").boundingBox();
     expect(Math.round(resultBox.height)).toBe(26);
     expect(Math.round(modeBox.height)).toBe(26);
+
+    await expectTooltipMotion(battles.first().locator(".cr-battle-mode"), "#cr-mode-hint");
 
     // Participant art stays deferred until the disclosure opens.
     const disclosure = battles.nth(0).locator(".cr-battle-disclosure");

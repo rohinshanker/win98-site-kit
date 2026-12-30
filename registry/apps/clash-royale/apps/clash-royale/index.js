@@ -347,24 +347,18 @@ const createModeHint = () => {
       hint.setAttribute("role", "tooltip");
       document.body.appendChild(hint);
     }
-    if (activeBadge !== badge) hide();
-    activeBadge = badge;
-    hint.textContent = text;
-    hint.classList.add("is-visible");
-    badge.setAttribute("aria-describedby", hint.id);
-    // 12px pointer offset, kept 4px inside the viewport.
-    const offset = 12;
-    const edge = 4;
+    if (activeBadge !== badge) {
+      hide();
+      activeBadge = badge;
+      hint.textContent = text;
+      hint.classList.add("is-visible");
+      badge.setAttribute("aria-describedby", hint.id);
+    }
     const anchor = pointer ?? badge.getBoundingClientRect();
     const x = pointer ? anchor.clientX : anchor.left + anchor.width / 2;
     const y = pointer ? anchor.clientY : anchor.bottom;
-    hint.style.left = `${x + offset}px`;
-    hint.style.top = `${y + offset}px`;
-    const bounds = hint.getBoundingClientRect();
-    const left = Math.min(x + offset, window.innerWidth - bounds.width - edge);
-    const top = Math.min(y + offset, window.innerHeight - bounds.height - edge);
-    hint.style.left = `${Math.max(edge, left)}px`;
-    hint.style.top = `${Math.max(edge, top)}px`;
+    hint.style.setProperty("--hint-x", `${x + 12}px`);
+    hint.style.setProperty("--hint-y", `${y + 12}px`);
   };
 
   const attach = (badge, text) => {
